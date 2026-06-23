@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+    <title>磁盘调度算法可视化</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        html, body { height:100%; font-family:'SimSun','Microsoft YaHei',serif; background:#f0f2f5; color:#000; overflow:hidden; }
+        h1 { display:none; }
+        .toolbar {
+            display:flex; justify-content:center; align-items:center; gap:12px; padding:12px 20px;
+            flex-wrap:wrap; background:#ffffff; box-shadow:0 2px 8px rgba(0,0,0,0.08); border-bottom:1px solid #e8e8e8;
+        }
+        .grp { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+        .grp label { font-size:16px; font-weight:bold; color:#333; }
+        .grp input, .grp select { padding:6px 10px; font-size:16px; border:1px solid #d9d9d9; border-radius:6px; background:#fff; outline:none; transition: border-color 0.2s; }
+        .grp input:focus, .grp select:focus { border-color:#1677ff; box-shadow:0 0 0 2px rgba(22,119,255,0.1); }
+        .grp input.n { width:50px; }
+        .grp input.t { width:220px; }
+        .btn { padding:8px 22px; font-size:18px; cursor:pointer; border:1px solid #d9d9d9; background:#fff; font-weight:bold; letter-spacing:1px; border-radius:6px; transition: all 0.2s; color:#333; }
+        .btn:hover { border-color:#1677ff; color:#1677ff; box-shadow:0 2px 6px rgba(22,119,255,0.15); }
+        .btn:active { background:#1677ff; color:#fff; }
+        .btn:disabled { opacity:.4; cursor:default; border-color:#d9d9d9; color:#999; box-shadow:none; }
+        .btn:disabled:hover { border-color:#d9d9d9; color:#999; box-shadow:none; }
+        .spd-g { display:flex; align-items:center; gap:4px; }
+        .spd-g label { font-size:15px; color:#333; }
+        .spd-g input { width:70px; }
+        .body { display:flex; flex-direction:column; height:calc(100vh - 86px); min-height:400px; }
+        .axis-row {
+            flex:0 0 auto; background:#fff; border-radius:10px; margin:10px 10px 0 10px; padding:8px 12px; min-height:120px;
+            box-shadow:0 2px 10px rgba(0,0,0,0.06);
+        }
+        .axis-row .cap {
+            display:flex; align-items:center; justify-content:space-between;
+            font-size:24px; font-weight:bold; margin-bottom:4px; padding:0 5px; color:#333;
+        }
+        .axis-row .cap .legend-inline {
+            display:flex; align-items:center; gap:15px; font-size:24px; font-weight:normal; white-space:nowrap;
+        } 
+        .axis-row .cap .legend-inline span { display:flex; align-items:center; gap:4px; }
+        .axis-row .cap .legend-inline .icon { display:inline-block; width:12px; height:12px; border:1.5px solid #000; }
+        .axis-row canvas { flex:1; width:100%; min-height:80px; }
+        .main-row { flex:1; display:flex; min-height:0; padding:10px 10px 10px 10px; gap:10px; }
+        .chart-box { flex:1; display:flex; flex-direction:column; background:#fff; border-radius:10px; padding:8px 12px; min-width:280px; box-shadow:0 2px 10px rgba(0,0,0,0.06); }
+        .chart-box .cap { text-align:center; font-size:24px; font-weight:bold; margin-bottom:4px; color:#333; }
+        .chart-box canvas { flex:1; width:100%; min-height:100px; }
+        .sb {
+            width:320px; flex-shrink:0; background:#fff; border-radius:10px; padding:10px 12px;
+            overflow-y:auto; display:flex; flex-direction:column;
+            box-shadow:0 2px 10px rgba(0,0,0,0.06);
+        }
+        .sb h3 { font-size:18px; margin:0 0 8px 0; font-weight:bold; text-align:center; flex-shrink:0; color:#333; padding-bottom:8px; border-bottom:1px solid #f0f0f0; }
+        .mt { width:100%; font-size:14px; border-collapse:separate; border-spacing:0; flex:1; }
+        .mt th { font-weight:bold; font-size:24px; padding:8px 4px; background:#fafafa; color:#333; border-top:1px solid #f0f0f0; border-bottom:1px solid #f0f0f0; }
+        .mt th:first-child { border-left:1px solid #f0f0f0; border-radius:6px 0 0 0; }
+        .mt th:last-child { border-right:1px solid #f0f0f0; border-radius:0 6px 0 0; }
+        .mt td { padding:8px 4px; border-bottom:1px solid #f5f5f5; text-align:center; font-size:25px; font-weight:bold; color:#333; }
+        .mt tr:last-child td:first-child { border-left:1px solid #f0f0f0; border-radius:0 0 0 6px; }
+        .mt tr:last-child td:last-child { border-right:1px solid #f0f0f0; border-radius:0 0 6px 0; }
+        .avg-box { margin-top:8px; padding:10px 12px; background:#fafafa; text-align:center; font-size:30px; font-weight:bold; border-radius:8px; flex-shrink:0; color:#333; border:1px solid #f0f0f0; }
+        @media (max-width:750px) {
+            .toolbar { gap:8px; padding:8px 12px; }
+            .grp input.t { width:150px; }
+            .btn { padding:6px 16px; font-size:16px; }
+            .main-row { flex-direction:column; }
+            .sb { width:100%; max-height:200px; }
+            .axis-row .cap, .chart-box .cap { font-size:14px; }
+            .axis-row .cap .legend-inline { gap:8px; font-size:12px; }
+            .axis-row { margin:6px; border-radius:8px; }
+            .chart-box { margin:0; border-radius:8px; }
+            .sb { margin:0; border-radius:8px; }
+        }
+    </style>
+</head>
+<body>
+<div class="toolbar">
+    <div class="grp"><label>磁道:</label><input class="n" id="tMin" value="0"> — <input class="n" id="tMax" value="199"></div>
+    <div class="grp"><label>初始:</label><input class="n" id="iHead" value="50" style="width:55px"></div>
+    <div class="grp"><label>请求:</label><input class="t" id="rSeq" value="98,183,37,122,14,124,65,67"></div>
+    <div class="grp"><label>方向:</label><select id="dSel"><option value="1">增大→</option><option value="-1">减小←</option></select></div>
+    <div class="grp"><label>算法:</label><select id="aSel">
+        <option value="FCFS">FCFS</option>
+        <option value="SSTF">SSTF</option>
+        <option value="SCAN">SCAN</option>
+        <option value="C-SCAN">C-SCAN</option>
+        <option value="LOOK">LOOK</option>
+        <option value="C-LOOK">C-LOOK</option>
+    </select></div>
+    <div class="grp spd-g"><label>速度:</label><input type="range" id="sSl" min="1" max="5" value="3"></div>
+    <div class="grp">
+        <button class="btn" id="bSt" onclick="doStart()">开 始</button>
+        <button class="btn" id="bPa" onclick="doPause()" disabled>暂 停</button>
+        <button class="btn" id="bRe" onclick="doReset()">重 置</button>
+    </div>
+</div>
+
+<div class="body">
+    <div class="axis-row">
+        <div class="cap">
+            <span>图1：磁道数轴 — 请求位置与磁头移动</span>
+            <div class="legend-inline">
+                <span><span class="icon" style="background:#fff; border-radius:50%; width:13px; height:13px;"></span> 磁头</span>
+                <span><span class="icon" style="background:#000;"></span> 已服务</span>
+                <span><span class="icon" style="background:#c00; border-color:#c00;"></span> 未服务</span>
+            </div>
+        </div>
+        <canvas id="c1"></canvas>
+    </div>
+    <div class="main-row">
+        <div class="chart-box">
+            <div class="cap">图2：磁头位置变化（横轴=磁道号，纵轴=服务次序）</div>
+            <canvas id="c2"></canvas>
+        </div>
+        <div class="sb">
+            <h3>调 度 过 程 记 录</h3>
+            <table class="mt">
+                <thead><tr><th style="width:35px">序号</th><th>被访问的下一个磁道号</th><th>移动距离（磁道数）</th></tr></thead>
+                <tbody id="mB"></tbody>
+            </table>
+            <div class="avg-box">平均寻道长度：<span id="sA">—</span></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    var CFG = { tM: 0, tX: 199, h: 50, rq: [], d: 1, a: 'FCFS' },
+        ST = { sc: [], st: 0, h: 0, sk: 0, mv: [], cn: 0, run: false, pau: false, fin: false, tid: null,
+               subQueue: [], subIdx: 0 },
+        c1, c2, x1, x2;
+
+    window.onload = function () {
+        c1 = document.getElementById('c1'); x1 = c1.getContext('2d');
+        c2 = document.getElementById('c2'); x2 = c2.getContext('2d');
+        resize(); window.onresize = resize; draw();
+    };
+
+    function resize() {
+        var b = document.querySelector('.body');
+        var bh = b.clientHeight;
+        var axisH = Math.min(150, bh * 0.28);
+        var ar = document.querySelector('.axis-row');
+        ar.style.height = axisH + 'px';
+        c1.width = c1.parentElement.clientWidth - 16;
+        c1.height = axisH - 36;
+        c2.width = c2.parentElement.clientWidth - 16;
+        c2.height = c2.parentElement.clientHeight - 28;
+        draw();
+    }
+
+    function pC() {
+        CFG.tM = parseInt(document.getElementById('tMin').value) || 0;
+        CFG.tX = parseInt(document.getElementById('tMax').value) || 199;
+        CFG.h = parseInt(document.getElementById('iHead').value) || 50;
+        CFG.rq = document.getElementById('rSeq').value.split(/[,，\s]+/).map(Number).filter(function (n) { return !isNaN(n) });
+        CFG.d = parseInt(document.getElementById('dSel').value);
+        CFG.a = document.getElementById('aSel').value;
+    }
+
+    function calc() {
+        pC();
+        var rq = CFG.rq.slice();
+        var hd = CFG.h, dr = CFG.d, tMin = CFG.tM, tMax = CFG.tX;
+        var sc = [];
+
+        function addStep(from, to, isJump, via) {
+            sc.push({ f: from, t: to, j: !!isJump, via: via || [] });
+        }
+
+        var sorted = rq.slice().sort(function(a,b){ return a-b; });
+
+        if (CFG.a === 'FCFS') {
+            var cur = hd;
+            for (var i = 0; i < rq.length; i++) { addStep(cur, rq[i], false, []); cur = rq[i]; }
+        } else if (CFG.a === 'SSTF') {
+            var cur = hd, remaining = rq.slice();
+            while (remaining.length) {
+                var bestIdx = 0, bestDist = Math.abs(remaining[0] - cur);
+                for (var i = 1; i < remaining.length; i++) {
+                    var d = Math.abs(remaining[i] - cur);
+                    if (d < bestDist) { bestDist = d; bestIdx = i; }
+                }
+                var next = remaining.splice(bestIdx, 1)[0];
+                addStep(cur, next, false, []); cur = next;
+            }
+        } else if (CFG.a === 'SCAN') {
+            var cur = hd;
+            var left = sorted.filter(function(v){ return v < cur; }).sort(function(a,b){ return b-a; });
+            var right = sorted.filter(function(v){ return v >= cur; }).sort(function(a,b){ return a-b; });
+
+            if (dr === 1) {
+                for (var i = 0; i < right.length; i++) { addStep(cur, right[i], false, []); cur = right[i]; }
+                var beforeJump = cur;
+                if (cur < tMax) cur = tMax;
+                if (left.length > 0) {
+                    var dist = Math.abs(beforeJump - tMax) + Math.abs(tMax - left[0]);
+                    addStep(beforeJump, left[0], false, [tMax]);
+                    sc[sc.length-1].dOverride = dist;
+                    cur = left[0];
+                    for (var i = 1; i < left.length; i++) { addStep(cur, left[i], false, []); cur = left[i]; }
+                }
+            } else {
+                for (var i = 0; i < left.length; i++) { addStep(cur, left[i], false, []); cur = left[i]; }
+                var beforeJump = cur;
+                if (cur > tMin) cur = tMin;
+                if (right.length > 0) {
+                    var dist = Math.abs(beforeJump - tMin) + Math.abs(tMin - right[0]);
+                    addStep(beforeJump, right[0], false, [tMin]);
+                    sc[sc.length-1].dOverride = dist;
+                    cur = right[0];
+                    for (var i = 1; i < right.length; i++) { addStep(cur, right[i], false, []); cur = right[i]; }
+                }
+            }
+        } else if (CFG.a === 'LOOK') {
+            var cur = hd;
+            var left = sorted.filter(function(v){ return v < cur; }).sort(function(a,b){ return b-a; });
+            var right = sorted.filter(function(v){ return v >= cur; }).sort(function(a,b){ return a-b; });
+            if (dr === 1) {
+                for (var i = 0; i < right.length; i++) { addStep(cur, right[i], false, []); cur = right[i]; }
+                for (var i = 0; i < left.length; i++) { addStep(cur, left[i], false, []); cur = left[i]; }
+            } else {
+                for (var i = 0; i < left.length; i++) { addStep(cur, left[i], false, []); cur = left[i]; }
+                for (var i = 0; i < right.length; i++) { addStep(cur, right[i], false, []); cur = right[i]; }
+            }
+        } else if (CFG.a === 'C-SCAN') {
+            var cur = hd;
+            var left = sorted.filter(function(v){ return v < cur; }).sort(function(a,b){ return a-b; });
+            var right = sorted.filter(function(v){ return v >= cur; }).sort(function(a,b){ return a-b; });
+
+            if (dr === 1) {
+                for (var i = 0; i < right.length; i++) { addStep(cur, right[i], false, []); cur = right[i]; }
+                var beforeJump = cur;
+                if (cur < tMax) cur = tMax;
+                if (left.length > 0) {
+                    var dist = Math.abs(beforeJump - tMax) + Math.abs(tMax - tMin) + Math.abs(tMin - left[0]);
+                    addStep(beforeJump, left[0], true, [tMax, tMin]);
+                    sc[sc.length-1].dOverride = dist;
+                    cur = left[0];
+                    for (var i = 1; i < left.length; i++) { addStep(cur, left[i], false, []); cur = left[i]; }
+                }
+            } else {
+                for (var i = left.length-1; i >= 0; i--) { addStep(cur, left[i], false, []); cur = left[i]; }
+                var beforeJump = cur;
+                if (cur > tMin) cur = tMin;
+                if (right.length > 0) {
+                    var dist = Math.abs(beforeJump - tMin) + Math.abs(tMin - tMax) + Math.abs(tMax - right[right.length-1]);
+                    addStep(beforeJump, right[right.length-1], true, [tMin, tMax]);
+                    sc[sc.length-1].dOverride = dist;
+                    cur = right[right.length-1];
+                    for (var i = right.length-2; i >= 0; i--) { addStep(cur, right[i], false, []); cur = right[i]; }
+                }
+            }
+        } else if (CFG.a === 'C-LOOK') {
+            var cur = hd;
+            var left = sorted.filter(function(v){ return v < cur; }).sort(function(a,b){ return a-b; });
+            var right = sorted.filter(function(v){ return v >= cur; }).sort(function(a,b){ return a-b; });
+            if (dr === 1) {
+                for (var i = 0; i < right.length; i++) { addStep(cur, right[i], false, []); cur = right[i]; }
+                if (left.length > 0) {
+                    var dist = Math.abs(cur - left[0]);
+                    addStep(cur, left[0], true, []);
+                    sc[sc.length-1].dOverride = dist;
+                    cur = left[0];
+                    for (var i = 1; i < left.length; i++) { addStep(cur, left[i], false, []); cur = left[i]; }
+                }
+            } else {
+                for (var i = left.length-1; i >= 0; i--) { addStep(cur, left[i], false, []); cur = left[i]; }
+                if (right.length > 0) {
+                    var dist = Math.abs(cur - right[right.length-1]);
+                    addStep(cur, right[right.length-1], true, []);
+                    sc[sc.length-1].dOverride = dist;
+                    cur = right[right.length-1];
+                    for (var i = right.length-2; i >= 0; i--) { addStep(cur, right[i], false, []); cur = right[i]; }
+                }
+            }
+        }
+        return sc;
+    }
+
+    function doStart() {
+        if (ST.fin) doReset();
+        pC();
+        ST.sc = calc();
+        ST.st = 0; ST.h = CFG.h; ST.sk = 0; ST.mv = []; ST.cn = 0;
+        ST.run = true; ST.pau = false; ST.fin = false;
+        ST.subQueue = []; ST.subIdx = 0;
+        document.getElementById('bSt').disabled = true;
+        document.getElementById('bPa').disabled = false;
+        uS(); draw(); tick();
+    }
+
+    function doPause() {
+        ST.pau = true; ST.run = false;
+        if (ST.tid) { clearTimeout(ST.tid); ST.tid = null; }
+        document.getElementById('bSt').disabled = false;
+        document.getElementById('bPa').disabled = true;
+    }
+
+    function doReset() {
+        if (ST.tid) { clearTimeout(ST.tid); ST.tid = null; }
+        ST = { sc: [], st: 0, h: CFG.h, sk: 0, mv: [], cn: 0, run: false, pau: false, fin: false, tid: null,
+               subQueue: [], subIdx: 0 };
+        document.getElementById('bSt').disabled = false;
+        document.getElementById('bPa').disabled = true;
+        uS(); draw();
+    }
+
+    function tick() {
+        if (!ST.run || ST.pau || ST.fin) return;
+        // 处理子步骤队列
+        if (ST.subQueue.length > 0 && ST.subIdx < ST.subQueue.length) {
+            ST.h = ST.subQueue[ST.subIdx];
+            ST.subIdx++;
+            draw();
+            var sp = parseInt(document.getElementById('sSl').value), dl = [1000, 600, 350, 150, 50][sp - 1] || 350;
+            ST.tid = setTimeout(tick, dl);
+            return;
+        }
+        // 子步骤完成，清理队列
+        ST.subQueue = []; ST.subIdx = 0;
+        if (ST.st >= ST.sc.length) {
+            ST.fin = true; ST.run = false;
+            document.getElementById('bSt').disabled = false;
+            document.getElementById('bPa').disabled = true;
+            draw(); return;
+        }
+        var s = ST.sc[ST.st];
+        var fromPos = ST.h;
+        var d = s.dOverride !== undefined ? s.dOverride : Math.abs(s.t - fromPos);
+        ST.sk += d;
+        ST.mv.push({ f: fromPos, t: s.t, d: d, j: !!s.j, via: s.via || [] });
+        ST.cn++;
+        ST.st++;
+        uS();
+
+        if (s.via && s.via.length > 0) {
+            ST.subQueue = s.via.concat([s.t]);
+            ST.subIdx = 0;
+        } else {
+            ST.h = s.t;
+        }
+        draw();
+        var sp = parseInt(document.getElementById('sSl').value), dl = [1000, 600, 350, 150, 50][sp - 1] || 350;
+        ST.tid = setTimeout(tick, dl);
+    }
+
+    function uS() {
+        var tb = document.getElementById('mB'), h = '';
+        for (var i = 0; i < ST.mv.length; i++) {
+            var m = ST.mv[i];
+            h += '<tr><td>' + (i + 1) + '</td><td>' + m.t + '</td><td>' + m.d + '</td></tr>';
+        }
+        tb.innerHTML = h;
+        var avg = ST.cn > 0 ? (ST.sk / ST.cn).toFixed(1) : '—';
+        document.getElementById('sA').textContent = avg;
+    }
+
+    function draw() { dT(); dC(); }
+
+    function dT() {
+        var ctx = x1, w = c1.width, h = c1.height;
+        ctx.clearRect(0, 0, w, h);
+        var tM = CFG.tM, tX = CFG.tX, rng = tX - tM || 1,
+            pd = 70, lY = h * 0.45;
+        var lineW = w - pd - 30;
+
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(pd, lY); ctx.lineTo(w - 25, lY); ctx.stroke();
+        ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.moveTo(w - 15, lY); ctx.lineTo(w - 30, lY - 6); ctx.lineTo(w - 30, lY + 6); ctx.closePath(); ctx.fill();
+
+        ctx.font = 'bold 20px SimSun';
+        var sampleText = String(tX).length > String(tM).length ? String(tX) : String(tM);
+        var textWidth = ctx.measureText(sampleText).width;
+        var minSpacing = Math.max(textWidth + 14, 45);
+        var maxTicks = Math.floor(lineW / minSpacing);
+        if (maxTicks < 2) maxTicks = 2;
+        var majorStep = Math.ceil(rng / maxTicks);
+        if (majorStep < 1) majorStep = 1;
+        var minorStep = Math.max(1, Math.ceil(rng / (maxTicks * 3)));
+
+        ctx.textAlign = 'center';
+        for (var t = tM; t <= tX; t += minorStep) {
+            var x = pd + ((t - tM) / rng) * lineW;
+            if (t % majorStep === 0) {
+                ctx.beginPath(); ctx.moveTo(x, lY - 8); ctx.lineTo(x, lY + 8);
+                ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.stroke();
+                ctx.font = 'bold 24px SimSun'; ctx.fillStyle = '#222'; ctx.fillText(t, x, lY + 50); //图一刻度字体
+            } else {
+                ctx.beginPath(); ctx.moveTo(x, lY - 4); ctx.lineTo(x, lY + 4);
+                ctx.strokeStyle = '#999'; ctx.lineWidth = 1.2; ctx.stroke();
+            }
+        }
+
+        var svd = {}; for (var i = 0; i < ST.mv.length; i++) svd[ST.mv[i].t] = true;
+        var reqPoints = [];
+        for (var i = 0; i < CFG.rq.length; i++) {
+            var tr = CFG.rq[i], x = pd + ((tr - tM) / rng) * lineW;
+            reqPoints.push({ val: tr, x: x, served: !!svd[tr] });
+        }
+        reqPoints.sort(function (a, b) { return a.x - b.x; });
+
+        for (var i = 0; i < reqPoints.length; i++) {
+            var rp = reqPoints[i], x = rp.x, s = rp.served;
+            ctx.strokeStyle = s ? '#000' : '#c00'; ctx.lineWidth = s ? 3 : 2.5;
+            ctx.setLineDash(s ? [] : [5, 4]);
+            ctx.beginPath(); ctx.moveTo(x, lY - 12); ctx.lineTo(x, lY + 12); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = s ? '#000' : '#c00'; ctx.fillRect(x - 5, lY - 5, 10, 10);
+        }
+
+        ctx.font = 'bold 28px SimSun'; //图一请求标签字体
+        var labelHeight = 22, baseAbove = lY - 16, baseBelow = lY + 28;
+        var placed = [];
+        function checkOverlap(newLeft, newRight, y) {
+            for (var i = 0; i < placed.length; i++) {
+                var e = placed[i];
+                if (Math.abs(y - e.y) < labelHeight && !(newRight < e.left || newLeft > e.right)) return true;
+            }
+            return false;
+        }
+
+        for (var i = 0; i < reqPoints.length; i++) {
+            var rp = reqPoints[i], text = String(rp.val), tw = ctx.measureText(text).width;
+            var left = rp.x - tw / 2 - 2, right = rp.x + tw / 2 + 2, y = baseAbove;
+            if (checkOverlap(left, right, y)) {
+                y = baseBelow;
+                if (checkOverlap(left, right, y)) {
+                    y = baseAbove - labelHeight;
+                    if (checkOverlap(left, right, y)) y = baseBelow + labelHeight;
+                }
+            }
+            placed.push({ left: left, right: right, y: y });
+            ctx.fillStyle = rp.served ? '#000' : '#c00';
+            ctx.textAlign = 'center'; ctx.fillText(text, rp.x, y);
+        }
+
+        var hx = pd + ((ST.h - tM) / rng) * lineW;
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(hx, lY, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx, lY, 5, 0, Math.PI * 2); ctx.fillStyle = '#000'; ctx.fill();
+        // 移除底部“磁头=”文字，仅保留圆圈
+    }
+
+    function dC() {
+        var ctx = x2, w = c2.width, h = c2.height;
+        ctx.clearRect(0, 0, w, h);
+        var pts = [{ v: CFG.h, s: 0 }];
+        for (var i = 0; i < ST.mv.length; i++) {
+            var step = ST.mv[i];
+            if (step.via) {
+                for (var k = 0; k < step.via.length; k++) {
+                    pts.push({ v: step.via[k], s: i + (k+1)/(step.via.length+1) });
+                }
+            }
+            pts.push({ v: step.t, s: i + 1 });
+        }
+
+        if (pts.length <= 1) {
+            ctx.fillStyle = '#999'; ctx.font = '22px SimSun'; ctx.textAlign = 'center';
+            ctx.fillText('点击"开始"运行', w / 2, h / 2); return;
+        }
+
+        var pL = 70, pR = 30, pT = 30, pB = 60, dw = w - pL - pR, dh = h - pT - pB;
+        if (dw < 20 || dh < 20) return;
+
+        var mnV = CFG.tM, mxV = CFG.tX, ms = pts.length - 1;
+        for (var i = 0; i < pts.length; i++) {
+            if (pts[i].v < mnV) mnV = pts[i].v;
+            if (pts[i].v > mxV) mxV = pts[i].v;
+        }
+        var vr = mxV - mnV || 1;
+        mnV = Math.max(0, mnV - Math.ceil(vr * .05));
+        mxV = mxV + Math.ceil(vr * .05);
+        vr = mxV - mnV;
+
+        function xP(v) { return pL + ((v - mnV) / vr) * dw; }
+        function yP(s) { return pT + (s / ms) * dh; }
+
+        var axisFontSize = 24;
+        ctx.font = 'bold ' + axisFontSize + 'px SimSun';
+        var sampleLabel = String(mxV).length > String(mnV).length ? String(mxV) : String(mnV);
+        var labelWidth = ctx.measureText(sampleLabel).width;
+        var minXSpacing = Math.max(labelWidth + 16, 55);
+        var maxTicksX = Math.floor(dw / minXSpacing);
+        if (maxTicksX < 2) maxTicksX = 2;
+        var vs = Math.ceil(vr / maxTicksX);
+        if (vs < 1) vs = 1;
+
+        var yFontSize = 24;
+        ctx.font = 'bold ' + yFontSize + 'px SimSun';
+
+        ctx.strokeStyle = '#e0e0e0'; ctx.lineWidth = 1;
+        for (var v = mnV; v <= mxV; v += vs) { var xx = xP(v); ctx.beginPath(); ctx.moveTo(xx, pT); ctx.lineTo(xx, pT + dh); ctx.stroke(); }
+        for (var s = 0; s <= ms; s++) { var yy = yP(s); ctx.beginPath(); ctx.moveTo(pL, yy); ctx.lineTo(pL + dw, yy); ctx.stroke(); }
+
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(pL, pT); ctx.lineTo(pL, pT + dh); ctx.lineTo(pL + dw, pT + dh); ctx.stroke();
+
+        ctx.fillStyle = '#000'; ctx.font = 'bold ' + axisFontSize + 'px SimSun'; ctx.textAlign = 'center';
+        for (var v = mnV; v <= mxV; v += vs) { var xx = xP(v); ctx.fillText(v, xx, h - pB + 34); }
+
+        ctx.textAlign = 'right'; ctx.font = 'bold ' + yFontSize + 'px SimSun';
+        for (var s = 0; s <= ms; s++) { var yy = yP(s); ctx.fillText(Math.round(s), pL - 10, yy + 7); }
+
+        for (var i = 1; i < pts.length; i++) {
+            var a = pts[i-1], b = pts[i];
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.setLineDash([]);
+            ctx.beginPath(); ctx.moveTo(xP(a.v), yP(a.s)); ctx.lineTo(xP(b.v), yP(b.s)); ctx.stroke();
+        }
+
+        var realPts = [{ v: CFG.h, s: 0 }];
+        for (var i = 0; i < ST.mv.length; i++) {
+            realPts.push({ v: ST.mv[i].t, s: i + 1 });
+        }
+
+        for (var i = 0; i < realPts.length; i++) {
+            var p = realPts[i], xx = xP(p.v), yy = yP(p.s);
+            if (i === 0) {
+                ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
+                ctx.beginPath(); ctx.arc(xx, yy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#000'; ctx.font = 'bold 28px SimSun'; ctx.textAlign = 'left';
+                ctx.fillText('初=' + p.v, xx + 8, yy + 4);
+            } else {
+                ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
+                ctx.beginPath(); ctx.arc(xx, yy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#000'; ctx.font = 'bold 28px SimSun'; ctx.textAlign = 'center';
+                ctx.fillText(p.v, xx, yy - 16);
+            }
+        }
+
+        ctx.font = 'bold 15px SimSun'; ctx.textAlign = 'left';
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(w - 200, 14); ctx.lineTo(w - 175, 14); ctx.stroke();
+        ctx.fillStyle = '#000'; ctx.fillText('移动轨迹', w - 168, 19);
+    }
+</script>
+</body>
+</html>
